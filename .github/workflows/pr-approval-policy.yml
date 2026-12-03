@@ -1,6 +1,8 @@
 name: PR approval policy
 
 on:
+  # A workflow-scoped repository Actions policy allows this event so the check
+  # runs from main. Keep the job read-only and never check out PR code here.
   pull_request_target:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, edited]
