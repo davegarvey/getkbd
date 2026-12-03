@@ -50,6 +50,11 @@ final class MenuBarController: NSObject {
         statusItem.menu = makeMenu(for: status)
     }
 
+    func performMonitorAction(_ action: MonitorAction) {
+        guard currentStatus.monitorAction == action else { return }
+        switchMonitor(action)
+    }
+
     private var currentStatus: MenuStatus {
         MenuStatus.make(
             settings: settingsStore.value,
@@ -233,11 +238,11 @@ final class MenuBarController: NSObject {
     }
 
     @objc private func switchMonitorToOtherMac() {
-        switchMonitor(.switchToOtherMac)
+        performMonitorAction(.switchToOtherMac)
     }
 
     @objc private func switchMonitorToThisMac() {
-        switchMonitor(.switchToThisMac)
+        performMonitorAction(.switchToThisMac)
     }
 
     @objc private func openSettings() {

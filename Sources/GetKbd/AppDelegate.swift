@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settingsStore = SettingsStore()
+    private let monitorShortcut = ShortcutController()
     private let sleepMonitor = SleepMonitor()
     private let monitorInputControl: MonitorInputControl = IOAVMonitorInputControl()
     private lazy var monitorInputLearner = MonitorInputLearner(control: monitorInputControl)
@@ -47,6 +48,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             quit: { NSApp.terminate(nil) }
         )
+
+        monitorShortcut.onShortcut = { [weak self] in
+            guard let self, self.settingsWindowController?.finishRecordingCurrentShortcut() != true else { return }
+            self.menuBarController.performMonitorAction(.switchToOtherMac)
+        }
+        if let shortcut = settings.monitorShortcut {
+            monitorShortcut.register(shortcut)
+        }
 
         bluetoothRecovery.isOperationInProgress = { [weak self] in
             self?.ownershipController.isOperationInProgress ?? false
@@ -184,6 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        monitorShortcut.unregister()
         bluetoothRecovery.stop()
         sleepMonitor.stop()
         displayMonitor.stop()
@@ -279,6 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             usbHub: usbHubMonitor,
             display: displayMonitor,
             ownership: ownershipController,
+            monitorShortcut: monitorShortcut,
             onChange: { [weak self] settings in
                 self?.apply(settings)
             }

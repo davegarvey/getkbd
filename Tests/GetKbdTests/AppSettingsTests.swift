@@ -19,6 +19,7 @@ final class AppSettingsTests: XCTestCase {
         XCTAssertTrue(settings.switchMainDisplay)
         XCTAssertFalse(settings.launchAtLogin)
         XCTAssertFalse(settings.needsOnboarding)
+        XCTAssertNil(settings.monitorShortcut)
     }
 
     func testRoundTripKeepsGroupAndWritesLegacyHub() throws {
@@ -36,6 +37,18 @@ final class AppSettingsTests: XCTestCase {
 
         XCTAssertEqual(decoded, settings)
         XCTAssertEqual(legacy?["identifier"] as? String, "hub-a")
+    }
+
+    func testMonitorShortcutRoundTripAndClear() throws {
+        var settings = AppSettings.initial
+        let shortcut = MonitorShortcut(keyCode: 80, modifiers: 0, keyName: "F19")
+        settings.monitorShortcut = shortcut
+        let bound = try JSONEncoder().encode(settings)
+        XCTAssertEqual(try JSONDecoder().decode(AppSettings.self, from: bound).monitorShortcut, shortcut)
+
+        settings.monitorShortcut = nil
+        let cleared = try JSONEncoder().encode(settings)
+        XCTAssertNil(try JSONDecoder().decode(AppSettings.self, from: cleared).monitorShortcut)
     }
 
     func testInitialSettingsEnableMainDisplaySwitching() {
