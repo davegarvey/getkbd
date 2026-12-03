@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Combine
 import Foundation
 import SwiftUI
@@ -17,6 +18,7 @@ final class SettingsViewModel: ObservableObject {
     private let usbHub: USBHubMonitor
     private let displayMonitor: DisplayMonitor
     private let ownership: OwnershipController
+    private let monitorShortcut: ShortcutController
     private let onChange: (AppSettings) -> Void
 
     @Published private(set) var settings: AppSettings
@@ -30,6 +32,11 @@ final class SettingsViewModel: ObservableObject {
     @Published private(set) var identificationFailed = false
     @Published private(set) var completedSetupThisSession = false
 
+    @Published private(set) var isRecordingShortcut = false
+    @Published private(set) var shortcutMessage = ""
+
+    private var shortcutMonitor: Any?
+    private var pendingShortcut: MonitorShortcut?
     private var keyboardLoadTask: Task<Void, Never>?
     private var identificationTask: Task<Void, Never>?
 
@@ -39,6 +46,7 @@ final class SettingsViewModel: ObservableObject {
         usbHub: USBHubMonitor,
         display: DisplayMonitor,
         ownership: OwnershipController,
+        monitorShortcut: ShortcutController,
         onChange: @escaping (AppSettings) -> Void
     ) {
         self.settingsStore = settingsStore
@@ -46,9 +54,13 @@ final class SettingsViewModel: ObservableObject {
         self.usbHub = usbHub
         self.displayMonitor = display
         self.ownership = ownership
+        self.monitorShortcut = monitorShortcut
         self.onChange = onChange
         settings = settingsStore.value
         reload()
+        if let shortcut = settings.monitorShortcut, monitorShortcut.registeredShortcut == nil {
+            shortcutMessage = "\(shortcut.displayName) is unavailable. Choose another shortcut."
+        }
     }
 
     var setupStep: SetupStep {
@@ -118,6 +130,7 @@ final class SettingsViewModel: ObservableObject {
         keyboardLoadTask?.cancel()
         keyboardLoadTask = nil
         cancelIdentification()
+        cancelShortcutRecording()
         completedSetupThisSession = false
     }
 
@@ -159,6 +172,65 @@ final class SettingsViewModel: ObservableObject {
         newSettings.launchAtLogin = value
         commit(newSettings)
         loginNeedsApproval = LoginItemController.needsApproval
+    }
+
+    func recordShortcut() {
+        guard !isRecordingShortcut else { return }
+        shortcutMessage = ""
+        isRecordingShortcut = true
+        shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.captureShortcut(event)
+            }
+            return nil
+        }
+    }
+
+    func cancelShortcutRecording() {
+        if let shortcutMonitor {
+            NSEvent.removeMonitor(shortcutMonitor)
+            self.shortcutMonitor = nil
+        }
+        pendingShortcut = nil
+        isRecordingShortcut = false
+    }
+
+    func clearShortcut() {
+        cancelShortcutRecording()
+        monitorShortcut.unregister()
+        saveShortcut(nil)
+        shortcutMessage = ""
+    }
+
+    private func captureShortcut(_ event: NSEvent) {
+        if event.type == .keyUp {
+            guard let shortcut = pendingShortcut, shortcut.keyCode == UInt32(event.keyCode) else { return }
+            cancelShortcutRecording()
+            if monitorShortcut.register(shortcut) {
+                saveShortcut(shortcut)
+                shortcutMessage = ""
+            } else {
+                shortcutMessage = "\(shortcut.displayName) is unavailable. Choose another shortcut."
+            }
+            return
+        }
+
+        guard !event.isARepeat, pendingShortcut == nil else { return }
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if event.keyCode == UInt16(kVK_Escape), modifiers.isEmpty {
+            cancelShortcutRecording()
+            shortcutMessage = ""
+            return
+        }
+        pendingShortcut = MonitorShortcut(event: event)
+        shortcutMessage = pendingShortcut == nil ? "Press a function key or add a modifier." : ""
+    }
+
+    private func saveShortcut(_ shortcut: MonitorShortcut?) {
+        var updated = settingsStore.value
+        updated.monitorShortcut = shortcut
+        settingsStore.replace(updated)
+        settings = updated
     }
 
     func startIdentification() {
@@ -294,6 +366,33 @@ struct SettingsView: View {
 
                     if viewModel.setupStep == .complete {
                         MonitorSwitchingRow(viewModel: viewModel)
+                    }
+                }
+
+                Section {
+                    LabeledContent("Switch Monitor to Other Mac") {
+                        HStack(spacing: 8) {
+                            if viewModel.isRecordingShortcut {
+                                Text("Press shortcut…")
+                                    .foregroundStyle(.secondary)
+                                Button("Cancel") { viewModel.cancelShortcutRecording() }
+                            } else {
+                                if let shortcut = viewModel.settings.monitorShortcut {
+                                    Text(shortcut.displayName)
+                                        .foregroundStyle(.secondary)
+                                    Button("Clear") { viewModel.clearShortcut() }
+                                        .accessibilityLabel("Clear monitor shortcut")
+                                }
+                                Button(viewModel.settings.monitorShortcut == nil ? "Record…" : "Change…") {
+                                    viewModel.recordShortcut()
+                                }
+                                .accessibilityLabel("Record monitor shortcut")
+                            }
+                        }
+                    }
+                    if !viewModel.shortcutMessage.isEmpty {
+                        Text(viewModel.shortcutMessage)
+                            .foregroundStyle(.secondary)
                     }
                 }
 

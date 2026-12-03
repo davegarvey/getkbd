@@ -12,6 +12,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         usbHub: USBHubMonitor,
         display: DisplayMonitor,
         ownership: OwnershipController,
+        monitorShortcut: ShortcutController,
         onChange: @escaping (AppSettings) -> Void
     ) {
         viewModel = SettingsViewModel(
@@ -20,6 +21,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             usbHub: usbHub,
             display: display,
             ownership: ownership,
+            monitorShortcut: monitorShortcut,
             onChange: onChange
         )
 
@@ -66,6 +68,16 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     func usbHubListChanged() {
         viewModel.usbHubListChanged()
+    }
+
+    func finishRecordingCurrentShortcut() -> Bool {
+        guard viewModel.isRecordingShortcut else { return false }
+        viewModel.cancelShortcutRecording()
+        return true
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        viewModel.cancelShortcutRecording()
     }
 
     func windowWillClose(_ notification: Notification) {
