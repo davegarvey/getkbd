@@ -129,7 +129,7 @@ reading the monitor after each switch, so the actions appear after you have swit
 away from and back to a Mac once. They need an Apple Silicon Mac and a monitor that accepts DDC/CI
 input commands on that connection; otherwise they are not shown.
 
-To switch from another app, choose **Settings → Switch Monitor to Other Mac → Record…**
+To switch from another app, choose **Settings → Switch Monitor to Other Mac → Set Shortcut…**
 and press a function key such as F19, or a key combination. Set the same shortcut
 on both Macs to use that key in either direction after the keyboard hands off.
 

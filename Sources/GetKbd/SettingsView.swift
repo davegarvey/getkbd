@@ -373,8 +373,9 @@ struct SettingsView: View {
                     LabeledContent("Switch Monitor to Other Mac") {
                         HStack(spacing: 8) {
                             if viewModel.isRecordingShortcut {
-                                Text("Press shortcut…")
+                                Text("Press a key or key combination")
                                     .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Button("Cancel") { viewModel.cancelShortcutRecording() }
                             } else {
                                 if let shortcut = viewModel.settings.monitorShortcut {
@@ -383,10 +384,14 @@ struct SettingsView: View {
                                     Button("Clear") { viewModel.clearShortcut() }
                                         .accessibilityLabel("Clear monitor shortcut")
                                 }
-                                Button(viewModel.settings.monitorShortcut == nil ? "Record…" : "Change…") {
+                                Button(viewModel.settings.monitorShortcut == nil ? "Set Shortcut…" : "Change…") {
                                     viewModel.recordShortcut()
                                 }
-                                .accessibilityLabel("Record monitor shortcut")
+                                .accessibilityLabel(
+                                    viewModel.settings.monitorShortcut == nil
+                                        ? "Set shortcut for switching the monitor"
+                                        : "Change shortcut for switching the monitor"
+                                )
                             }
                         }
                     }
