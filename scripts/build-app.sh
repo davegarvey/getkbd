@@ -32,6 +32,11 @@ else
     lipo -create "${binaries[@]}" -output "$contents/MacOS/getkbd"
 fi
 cp "$root/Sources/GetKbd/Resources/Info.plist" "$contents/Info.plist"
+if [[ -z "${GETKBD_VERSION:-}" ]]; then
+    # Local build: derive the version from git so it is distinguishable from releases.
+    GETKBD_VERSION="$(git -C "$root" describe --tags --always --dirty 2>/dev/null || true)"
+    GETKBD_VERSION="${GETKBD_VERSION#v}"
+fi
 if [[ -n "${GETKBD_VERSION:-}" ]]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $GETKBD_VERSION" \
         "$contents/Info.plist"
