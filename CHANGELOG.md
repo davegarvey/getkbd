@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-04
+
+### Added
+
+- add a global monitor switch shortcut (#38)
+
+### Changed
+
+- update OpenSpec skills to v2.3.0 (#43)
+- Derive local build version from git describe (#42)
+- explain the trusted approval workflow trigger (#40)
+- Fix and support targeted GitHub Release publishing
+- Show app version in Settings (#36)
+- Merge pull request #35 from davegarvey/codex/release-pr-auto-merge
+- Merge branch 'main' into codex/release-pr-auto-merge
+- Add trailing newline to version workflow
+- Document automatic release PR merging
+- Enable auto-merge for release PRs
+
+### Fixed
+
+- clarify shortcut setup in Settings (#41)
+
 ## [0.2.0] - 2026-11-10
 
 ### Added
