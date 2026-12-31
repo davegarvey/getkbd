@@ -127,6 +127,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var selectedUSBHubs: [USBHubDescriptor]
     var monitorConnections: [MonitorConnection]
     var switchMainDisplay: Bool
+    var keepKeyboardPairedOnSleep: Bool
     var launchAtLogin: Bool
     var monitorShortcut: MonitorShortcut?
 
@@ -136,6 +137,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         selectedUSBHubs: [USBHubDescriptor],
         monitorConnections: [MonitorConnection] = [],
         switchMainDisplay: Bool,
+        keepKeyboardPairedOnSleep: Bool = true,
         launchAtLogin: Bool,
         monitorShortcut: MonitorShortcut? = nil
     ) {
@@ -144,6 +146,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         self.selectedUSBHubs = selectedUSBHubs
         self.monitorConnections = monitorConnections
         self.switchMainDisplay = switchMainDisplay
+        self.keepKeyboardPairedOnSleep = keepKeyboardPairedOnSleep
         self.launchAtLogin = launchAtLogin
         self.monitorShortcut = monitorShortcut
     }
@@ -153,6 +156,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         selectedDisplay: nil,
         selectedUSBHubs: [],
         switchMainDisplay: true,
+        keepKeyboardPairedOnSleep: true,
         launchAtLogin: true
     )
 
@@ -216,6 +220,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         case legacySelectedUSBHub = "selectedUSBHub"
         case legacyMonitorInputs = "monitorInputs"
         case switchMainDisplay
+        case keepKeyboardPairedOnSleep
         case launchAtLogin
         case monitorShortcut
     }
@@ -239,6 +244,7 @@ struct AppSettings: Codable, Equatable, Sendable {
             selectedUSBHubs: hubs ?? legacyHub.map { [$0] } ?? [],
             monitorConnections: connections ?? [],
             switchMainDisplay: try container.decodeIfPresent(Bool.self, forKey: .switchMainDisplay) ?? true,
+            keepKeyboardPairedOnSleep: try container.decodeIfPresent(Bool.self, forKey: .keepKeyboardPairedOnSleep) ?? true,
             launchAtLogin: try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true,
             monitorShortcut: try? container.decodeIfPresent(MonitorShortcut.self, forKey: .monitorShortcut)
         )
@@ -253,6 +259,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         try container.encodeIfPresent(selectedUSBHubs.first, forKey: .legacySelectedUSBHub)
         try container.encodeIfPresent(monitorInputs(for: selectedDisplay?.identifier), forKey: .legacyMonitorInputs)
         try container.encode(switchMainDisplay, forKey: .switchMainDisplay)
+        try container.encode(keepKeyboardPairedOnSleep, forKey: .keepKeyboardPairedOnSleep)
         try container.encode(launchAtLogin, forKey: .launchAtLogin)
         try container.encodeIfPresent(monitorShortcut, forKey: .monitorShortcut)
     }

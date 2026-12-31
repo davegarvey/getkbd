@@ -273,8 +273,13 @@ user restart a claim immediately while one is in progress or awaiting retry.
 
 ### Requirement: Preserve safe behavior across sleep and restart
 
-The system SHALL release the keyboard before sleep and re-evaluate local
-conditions after wake or application restart. When the selected display and
+The system SHALL cancel pending automatic claims before sleep and SHALL either
+keep the keyboard paired (when **Keep keyboard paired on sleep** is enabled and
+both the selected display and USB hub group are present) or release the keyboard
+before sleep (when the setting is disabled or either signal is absent). The
+system SHALL re-evaluate local conditions after wake or application restart,
+releasing the keyboard on wake if the monitor or USB hub group is no longer
+present. When the selected display and
 signals are available, this re-evaluation SHALL also synchronize the preferred
 primary display without changing display modes, enablement, mirroring, or relative
 arrangement. After wake, getkbd SHALL defer primary-display decisions until the
@@ -284,9 +289,18 @@ suspend primary-display changes without itself releasing the keyboard. Display-o
 wake SHALL refresh USB state and force primary-display reconciliation after
 the display state settles, even if the active display set and hub signal are unchanged.
 
-#### Scenario: Mac prepares to sleep
+#### Scenario: Mac prepares to sleep with keep-paired enabled and hub present
 
-- **WHEN** the Mac is preparing to sleep
+- **WHEN** the Mac is preparing to sleep, **Keep keyboard paired on sleep** is
+  enabled, and the selected display and USB hub group are present
+- **THEN** getkbd SHALL keep the local Bluetooth pairing, cancel pending
+  automatic claims, and SHALL not attempt a primary-display change during sleep
+  preparation
+
+#### Scenario: Mac prepares to sleep when releasing on sleep
+
+- **WHEN** the Mac is preparing to sleep and either **Keep keyboard paired on
+  sleep** is disabled or the selected display or USB hub group is absent
 - **THEN** getkbd SHALL release the selected keyboard, cancel pending automatic
   claims, and SHALL not attempt a primary-display change during sleep preparation
 

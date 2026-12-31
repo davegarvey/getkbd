@@ -27,7 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         usbHubMonitor = USBHubMonitor(configuredHubIdentifiers: settings.selectedUSBHubIdentifiers)
         displayMonitor.primarySyncEnabled = settings.switchMainDisplay
         ownershipController = OwnershipController(
-            keyboard: keyboardController
+            keyboard: keyboardController,
+            keepKeyboardPairedOnSleep: settings.keepKeyboardPairedOnSleep
         )
 
         menuBarController = MenuBarController(
@@ -314,6 +315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             usbHubMonitor.configuredHubIdentifiers = settings.selectedUSBHubIdentifiers
         }
         displayMonitor.primarySyncEnabled = settings.switchMainDisplay
+        ownershipController.keepKeyboardPairedOnSleep = settings.keepKeyboardPairedOnSleep
 
         displayMonitor.updatePrimaryHubSignal(
             configured: !settings.selectedUSBHubs.isEmpty,

@@ -56,6 +56,7 @@ struct GetKbdChecks {
         await checkMonitorInputLearner()
         await checkClaimRetries()
         await checkDormantPairingRelease()
+        await checkSleepPairingSetting()
         await checkScreenWakeRecovery()
         await checkScreenNotificationRouting()
         checkBluetoothRecoveryPolicy()
@@ -836,6 +837,51 @@ struct GetKbdChecks {
         rescheduling.connectNow()
         try? await Task.sleep(nanoseconds: 2_000_000_000)
         check(stuckAgain.connectCount == 2 && rescheduling.snapshot.isRetryingClaim, "failed try now returns to the retry schedule")
+    }
+
+    @MainActor
+    private static func checkSleepPairingSetting() async {
+        check(AppSettings.initial.keepKeyboardPairedOnSleep, "initial settings keep keyboard paired on sleep")
+
+        let legacyJSON = """
+        {
+          "selectedKeyboard": {"identifier": "keyboard", "name": "Keyboard"},
+          "selectedDisplay": {"identifier": "display", "name": "Display", "isBuiltIn": false},
+          "selectedUSBHub": {"identifier": "hub", "name": "Hub", "manufacturer": "", "vendorID": 1, "productID": 2}
+        }
+        """
+        let migrated = try? JSONDecoder().decode(AppSettings.self, from: Data(legacyJSON.utf8))
+        check(migrated?.keepKeyboardPairedOnSleep == true, "legacy settings default to keeping pairing on sleep")
+
+        let keepKeyboard = CheckKeyboardController()
+        keepKeyboard.state = .connectedLocal
+        let keepController = OwnershipController(keyboard: keepKeyboard, keepKeyboardPairedOnSleep: true)
+        keepController.start(monitorPresent: true, usbHubPresent: true)
+        await keepController.waitForIdle()
+        keepController.willSleep()
+        await keepController.waitForIdle()
+        check(keepKeyboard.releases == 0, "sleep keeps pairing when enabled and hub is present")
+        keepController.didWake(monitorPresent: true, usbHubPresent: false)
+        await keepController.waitForIdle()
+        check(keepKeyboard.releases == 1, "wake releases pairing if hub moved while asleep")
+
+        let releaseKeyboard = CheckKeyboardController()
+        releaseKeyboard.state = .connectedLocal
+        let releaseController = OwnershipController(keyboard: releaseKeyboard, keepKeyboardPairedOnSleep: false)
+        releaseController.start(monitorPresent: true, usbHubPresent: true)
+        await releaseController.waitForIdle()
+        releaseController.willSleep()
+        await releaseController.waitForIdle()
+        check(releaseKeyboard.releases == 1, "sleep releases pairing when setting is disabled")
+
+        let absentHubKeyboard = CheckKeyboardController()
+        let absentHubController = OwnershipController(keyboard: absentHubKeyboard, keepKeyboardPairedOnSleep: true)
+        absentHubController.start(monitorPresent: false, usbHubPresent: false)
+        absentHubController.manualClaim()
+        await absentHubController.waitForIdle()
+        absentHubController.willSleep()
+        await absentHubController.waitForIdle()
+        check(absentHubKeyboard.releases == 1, "sleep releases pairing when enabled but hub is absent")
     }
 
     private static func check(_ condition: Bool, _ name: String) {
