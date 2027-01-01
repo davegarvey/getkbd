@@ -94,6 +94,8 @@ final class PeerPresenceMonitor {
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var connectionPeerIDs: [ObjectIdentifier: String] = [:]
     private var receiveBuffers: [ObjectIdentifier: Data] = [:]
+    private var lastBrowseResults: Set<NWBrowser.Result> = []
+    private var lastPeerReady: [String: Bool] = [:]
     private var heartbeatTimer: Timer?
     private(set) var isRunning = false
 
@@ -120,11 +122,12 @@ final class PeerPresenceMonitor {
         }
 
         isRunning = true
-        GetKbdLog.event("peer.presence.started")
+        GetKbdLog.event("peer.presence.started", "peer=\(tracker.localPeerID)")
         startListener()
         startBrowser()
         let timer = Timer(timeInterval: Self.heartbeatIntervalSeconds, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.connectToMissingPeers()
                 self?.broadcastReadiness()
             }
         }
@@ -148,6 +151,8 @@ final class PeerPresenceMonitor {
         connections.removeAll()
         connectionPeerIDs.removeAll()
         receiveBuffers.removeAll()
+        lastBrowseResults.removeAll()
+        lastPeerReady.removeAll()
         tracker.reset()
         GetKbdLog.event("peer.presence.stopped")
     }
@@ -225,12 +230,16 @@ final class PeerPresenceMonitor {
 
     private func handleBrowseResults(_ results: Set<NWBrowser.Result>) {
         guard isRunning else { return }
-        for result in results {
+        lastBrowseResults = results
+        connectToMissingPeers()
+    }
+
+    private func connectToMissingPeers() {
+        guard isRunning else { return }
+        for result in lastBrowseResults {
             guard case .service(let name, _, _, _) = result.endpoint else { continue }
             guard name != tracker.localPeerID else { continue }
             guard !connectionPeerIDs.values.contains(name) else { continue }
-            // Deterministic tie-break so two peers do not open duplicate outbound connections.
-            guard tracker.localPeerID < name else { continue }
 
             let parameters = NWParameters.tcp
             parameters.includePeerToPeer = true
@@ -246,16 +255,20 @@ final class PeerPresenceMonitor {
             connectionPeerIDs[id] = knownPeerID
         }
         receiveBuffers[id] = Data()
+        let direction = knownPeerID == nil ? "inbound" : "outbound"
 
         connection.stateUpdateHandler = { [weak self] state in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 switch state {
                 case .ready:
+                    GetKbdLog.event("peer.connected", "direction=\(direction) peer=\(self.connectionPeerIDs[id] ?? "unknown")")
                     self.sendCurrentMessage(on: connection)
                     self.receiveLoop(on: connection)
-                case .failed, .cancelled:
-                    self.unregister(connection: connection)
+                case .failed(let error):
+                    self.unregister(connection: connection, reason: error.localizedDescription)
+                case .cancelled:
+                    self.unregister(connection: connection, reason: "cancelled")
                 default:
                     break
                 }
@@ -264,12 +277,17 @@ final class PeerPresenceMonitor {
         connection.start(queue: queue)
     }
 
-    private func unregister(connection: NWConnection) {
+    private func unregister(connection: NWConnection, reason: String) {
         let id = ObjectIdentifier(connection)
-        connections.removeValue(forKey: id)
+        guard connections.removeValue(forKey: id) != nil else { return }
         receiveBuffers.removeValue(forKey: id)
         if let peerID = connectionPeerIDs.removeValue(forKey: id) {
-            tracker.removePeer(id: peerID)
+            let hasOtherConnection = connectionPeerIDs.values.contains(peerID)
+            if !hasOtherConnection {
+                tracker.removePeer(id: peerID)
+                lastPeerReady.removeValue(forKey: peerID)
+            }
+            GetKbdLog.event("peer.disconnected", "peer=\(peerID) remaining=\(hasOtherConnection) reason=\(reason)")
         }
     }
 
@@ -295,9 +313,21 @@ final class PeerPresenceMonitor {
                     let now = ProcessInfo.processInfo.systemUptime
                     for message in messages {
                         if message.peerID != self.tracker.localPeerID {
+                            // If another connection for this peer is already ready, close this duplicate.
+                            let duplicateReady = self.connectionPeerIDs.contains { otherID, otherPeerID in
+                                otherID != id && otherPeerID == message.peerID && self.connections[otherID]?.state == .ready
+                            }
+                            if duplicateReady {
+                                connection.cancel()
+                                return
+                            }
                             self.connectionPeerIDs[id] = message.peerID
                         }
-                        _ = self.tracker.record(message, receivedAtUptime: now)
+                        if self.tracker.record(message, receivedAtUptime: now),
+                           self.lastPeerReady[message.peerID] != message.ready {
+                            self.lastPeerReady[message.peerID] = message.ready
+                            GetKbdLog.event("peer.readiness.changed", "peer=\(message.peerID) ready=\(message.ready)")
+                        }
                     }
                 }
                 if isComplete || error != nil {
