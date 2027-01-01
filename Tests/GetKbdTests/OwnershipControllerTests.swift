@@ -123,10 +123,47 @@ final class OwnershipControllerTests: XCTestCase {
     func testSleepReleasesKeyboardWithoutChangingDisplay() async {
         let keyboard = FakeKeyboardController()
         keyboard.currentState = .connectedLocal
-        let controller = OwnershipController(keyboard: keyboard)
+        let controller = OwnershipController(keyboard: keyboard, keepKeyboardPairedOnSleep: false)
 
         controller.start(monitorPresent: true, usbHubPresent: true)
         await controller.waitForIdle()
+
+        controller.willSleep()
+        await controller.waitForIdle()
+
+        XCTAssertEqual(keyboard.disconnectCallCount, 1)
+        XCTAssertEqual(controller.snapshot.keyboardState, .disconnected)
+    }
+
+    func testSleepKeepsPairingWhenEnabledAndHubPresent() async {
+        let keyboard = FakeKeyboardController()
+        keyboard.currentState = .connectedLocal
+        let controller = OwnershipController(keyboard: keyboard, keepKeyboardPairedOnSleep: true)
+
+        controller.start(monitorPresent: true, usbHubPresent: true)
+        await controller.waitForIdle()
+
+        controller.willSleep()
+        await controller.waitForIdle()
+
+        XCTAssertEqual(keyboard.disconnectCallCount, 0)
+        XCTAssertEqual(controller.snapshot.keyboardState, .connectedLocal)
+
+        controller.didWake(monitorPresent: true, usbHubPresent: false)
+        await controller.waitForIdle()
+
+        XCTAssertEqual(keyboard.disconnectCallCount, 1)
+        XCTAssertEqual(controller.snapshot.keyboardState, .disconnected)
+    }
+
+    func testSleepReleasesWhenEnabledButHubAbsent() async {
+        let keyboard = FakeKeyboardController()
+        let controller = OwnershipController(keyboard: keyboard, keepKeyboardPairedOnSleep: true)
+
+        controller.start(monitorPresent: false, usbHubPresent: false)
+        controller.manualClaim()
+        await controller.waitForIdle()
+        XCTAssertEqual(controller.snapshot.keyboardState, .connectedLocal)
 
         controller.willSleep()
         await controller.waitForIdle()

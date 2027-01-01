@@ -161,6 +161,12 @@ final class SettingsViewModel: ObservableObject {
         commit(newSettings)
     }
 
+    func setKeepKeyboardPairedOnSleep(_ value: Bool) {
+        var newSettings = settingsStore.value
+        newSettings.keepKeyboardPairedOnSleep = value
+        commit(newSettings)
+    }
+
     func setLaunchAtLogin(_ value: Bool) {
         guard LoginItemController.setEnabled(value) else {
             loginNeedsApproval = LoginItemController.needsApproval
@@ -408,6 +414,14 @@ struct SettingsView: View {
                     )) {
                         Text("Switch the main display with the monitor")
                         Text("When the monitor switches to your other Mac, the menu bar and windows move to the built-in display.")
+                    }
+
+                    Toggle(isOn: Binding(
+                        get: { viewModel.settings.keepKeyboardPairedOnSleep },
+                        set: { viewModel.setKeepKeyboardPairedOnSleep($0) }
+                    )) {
+                        Text("Keep keyboard paired on sleep")
+                        Text("Avoids having to power cycle the keyboard after this Mac wakes. Turn off if you switch to your other Mac while this one is asleep.")
                     }
 
                     Toggle(isOn: Binding(

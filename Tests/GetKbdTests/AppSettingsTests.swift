@@ -17,6 +17,7 @@ final class AppSettingsTests: XCTestCase {
 
         XCTAssertEqual(settings.selectedUSBHubs.map(\.identifier), ["hub"])
         XCTAssertTrue(settings.switchMainDisplay)
+        XCTAssertTrue(settings.keepKeyboardPairedOnSleep)
         XCTAssertFalse(settings.launchAtLogin)
         XCTAssertFalse(settings.needsOnboarding)
         XCTAssertNil(settings.monitorShortcut)
@@ -29,6 +30,7 @@ final class AppSettingsTests: XCTestCase {
             USBHubDescriptor(identifier: "hub-b", name: "B", manufacturer: "", vendorID: 1, productID: 3)
         ]
         settings.switchMainDisplay = false
+        settings.keepKeyboardPairedOnSleep = false
 
         let data = try JSONEncoder().encode(settings)
         let decoded = try JSONDecoder().decode(AppSettings.self, from: data)
@@ -53,6 +55,7 @@ final class AppSettingsTests: XCTestCase {
 
     func testInitialSettingsEnableMainDisplaySwitching() {
         XCTAssertTrue(AppSettings.initial.switchMainDisplay)
+        XCTAssertTrue(AppSettings.initial.keepKeyboardPairedOnSleep)
         XCTAssertTrue(AppSettings.initial.needsOnboarding)
     }
 }

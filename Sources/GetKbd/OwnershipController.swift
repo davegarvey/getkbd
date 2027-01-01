@@ -36,6 +36,7 @@ final class OwnershipController {
     private var monitorPresent = false
     private var usbHubPresent = false
     private var isSleeping = false
+    var keepKeyboardPairedOnSleep: Bool
     private var manualTarget: DesiredKeyboardState?
     private var operationInProgress = false
     private var operationTarget: DesiredKeyboardState?
@@ -65,10 +66,12 @@ final class OwnershipController {
 
     init(
         keyboard: KeyboardControlling,
-        claimRetryPolicy: AutomaticClaimRetryPolicy = .standard
+        claimRetryPolicy: AutomaticClaimRetryPolicy = .standard,
+        keepKeyboardPairedOnSleep: Bool = true
     ) {
         self.keyboard = keyboard
         self.claimRetryPolicy = claimRetryPolicy
+        self.keepKeyboardPairedOnSleep = keepKeyboardPairedOnSleep
         snapshot = OwnershipSnapshot(
             keyboardState: keyboard.state,
             ownershipReason: .none,
@@ -186,6 +189,11 @@ final class OwnershipController {
         isSleeping = true
         manualTarget = nil
         cancelAutomaticAttempts()
+        if keepKeyboardPairedOnSleep && monitorPresent && usbHubPresent {
+            GetKbdLog.event("keyboard.sleep.keep_paired")
+            publish()
+            return
+        }
         desiredState = .disconnected
         ownershipReason = .none
         publish()
