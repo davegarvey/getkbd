@@ -3,6 +3,7 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 OUTPUT="$ROOT/.build/debug/getkbd-checks"
+mkdir -p "$(dirname "$OUTPUT")"
 SDKROOT=$(xcrun --show-sdk-path)
 
 swiftc \
@@ -24,6 +25,7 @@ swiftc \
     "$ROOT/Sources/GetKbd/MonitorInputControl.swift" \
     "$ROOT/Sources/GetKbd/MonitorInputLearner.swift" \
     "$ROOT/Sources/GetKbd/OwnershipController.swift" \
+    "$ROOT/Sources/GetKbd/PeerPresenceMonitor.swift" \
     "$ROOT/Sources/GetKbd/SettingsStore.swift" \
     "$ROOT/Sources/GetKbd/SettingsWindowController.swift" \
     "$ROOT/Sources/GetKbd/SettingsView.swift" \
@@ -32,9 +34,11 @@ swiftc \
     "$ROOT/Sources/GetKbd/USBHubMonitor.swift" \
     "$ROOT/Checks/GetKbdChecks/main.swift" \
 -framework Carbon \
+-framework CryptoKit \
 -framework AppKit \
 -framework IOBluetooth \
 -framework IOKit \
+-framework Network \
 -framework ServiceManagement
 
 "$OUTPUT"

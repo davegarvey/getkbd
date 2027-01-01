@@ -161,9 +161,9 @@ final class SettingsViewModel: ObservableObject {
         commit(newSettings)
     }
 
-    func setKeepKeyboardPairedOnSleep(_ value: Bool) {
+    func setSleepBehavior(_ value: SleepBehavior) {
         var newSettings = settingsStore.value
-        newSettings.keepKeyboardPairedOnSleep = value
+        newSettings.sleepBehavior = value
         commit(newSettings)
     }
 
@@ -416,12 +416,18 @@ struct SettingsView: View {
                         Text("When the monitor switches to your other Mac, the menu bar and windows move to the built-in display.")
                     }
 
-                    Toggle(isOn: Binding(
-                        get: { viewModel.settings.keepKeyboardPairedOnSleep },
-                        set: { viewModel.setKeepKeyboardPairedOnSleep($0) }
-                    )) {
-                        Text("Keep keyboard paired on sleep")
-                        Text("Avoids having to power cycle the keyboard after this Mac wakes. Turn off if you switch to your other Mac while this one is asleep.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        Picker("On sleep", selection: Binding(
+                            get: { viewModel.settings.sleepBehavior },
+                            set: { viewModel.setSleepBehavior($0) }
+                        )) {
+                            ForEach(SleepBehavior.allCases) { behavior in
+                                Text(behavior.title).tag(behavior)
+                            }
+                        }
+                        Text(viewModel.settings.sleepBehavior.summary)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
 
                     Toggle(isOn: Binding(
