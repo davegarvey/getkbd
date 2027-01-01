@@ -75,7 +75,7 @@ enum SleepBehavior: String, Codable, CaseIterable, Identifiable, Equatable, Send
         case .keepPaired:
             return "Keep paired"
         case .releaseWhenPeerReady:
-            return "When other Mac is awake"
+            return "Release if other Mac is awake"
         case .alwaysRelease:
             return "Always release"
         }
@@ -84,11 +84,11 @@ enum SleepBehavior: String, Codable, CaseIterable, Identifiable, Equatable, Send
     var summary: String {
         switch self {
         case .keepPaired:
-            return "Avoids having to power cycle the keyboard after this Mac wakes. No network access is used."
+            return "Stays paired with this Mac. Your other Mac can’t claim it until this Mac wakes."
         case .releaseWhenPeerReady:
-            return "Releases the keyboard on sleep only when another Mac using the same keyboard is awake on the local network."
+            return "Checks your local network and keeps it paired if your other Mac is off or asleep."
         case .alwaysRelease:
-            return "Always releases the keyboard on sleep so your other Mac can claim it. No network access is used."
+            return "Always lets go. If your other Mac is off, you may need to turn the keyboard off and on."
         }
     }
 }
