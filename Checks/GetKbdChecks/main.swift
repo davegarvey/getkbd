@@ -57,6 +57,7 @@ struct GetKbdChecks {
         await checkClaimRetries()
         await checkDormantPairingRelease()
         await checkSleepPairingSetting()
+        checkPeerPresence()
         await checkScreenWakeRecovery()
         await checkScreenNotificationRouting()
         checkBluetoothRecoveryPolicy()
@@ -841,7 +842,7 @@ struct GetKbdChecks {
 
     @MainActor
     private static func checkSleepPairingSetting() async {
-        check(AppSettings.initial.keepKeyboardPairedOnSleep, "initial settings keep keyboard paired on sleep")
+        check(AppSettings.initial.sleepBehavior == .keepPaired, "initial settings keep keyboard paired on sleep")
 
         let legacyJSON = """
         {
@@ -851,11 +852,11 @@ struct GetKbdChecks {
         }
         """
         let migrated = try? JSONDecoder().decode(AppSettings.self, from: Data(legacyJSON.utf8))
-        check(migrated?.keepKeyboardPairedOnSleep == true, "legacy settings default to keeping pairing on sleep")
+        check(migrated?.sleepBehavior == .keepPaired, "legacy settings default to keeping pairing on sleep")
 
         let keepKeyboard = CheckKeyboardController()
         keepKeyboard.state = .connectedLocal
-        let keepController = OwnershipController(keyboard: keepKeyboard, keepKeyboardPairedOnSleep: true)
+        let keepController = OwnershipController(keyboard: keepKeyboard, sleepBehavior: .keepPaired)
         keepController.start(monitorPresent: true, usbHubPresent: true)
         await keepController.waitForIdle()
         keepController.willSleep()
@@ -867,21 +868,72 @@ struct GetKbdChecks {
 
         let releaseKeyboard = CheckKeyboardController()
         releaseKeyboard.state = .connectedLocal
-        let releaseController = OwnershipController(keyboard: releaseKeyboard, keepKeyboardPairedOnSleep: false)
+        let releaseController = OwnershipController(keyboard: releaseKeyboard, sleepBehavior: .alwaysRelease)
         releaseController.start(monitorPresent: true, usbHubPresent: true)
         await releaseController.waitForIdle()
         releaseController.willSleep()
         await releaseController.waitForIdle()
-        check(releaseKeyboard.releases == 1, "sleep releases pairing when setting is disabled")
+        check(releaseKeyboard.releases == 1, "sleep releases pairing when setting is always release")
 
         let absentHubKeyboard = CheckKeyboardController()
-        let absentHubController = OwnershipController(keyboard: absentHubKeyboard, keepKeyboardPairedOnSleep: true)
+        let absentHubController = OwnershipController(keyboard: absentHubKeyboard, sleepBehavior: .keepPaired)
         absentHubController.start(monitorPresent: false, usbHubPresent: false)
         absentHubController.manualClaim()
         await absentHubController.waitForIdle()
         absentHubController.willSleep()
         await absentHubController.waitForIdle()
         check(absentHubKeyboard.releases == 1, "sleep releases pairing when enabled but hub is absent")
+
+        let peerReadyKeyboard = CheckKeyboardController()
+        peerReadyKeyboard.state = .connectedLocal
+        let peerReadyController = OwnershipController(keyboard: peerReadyKeyboard, sleepBehavior: .releaseWhenPeerReady)
+        peerReadyController.isPeerReadyForSleep = { true }
+        peerReadyController.start(monitorPresent: true, usbHubPresent: true)
+        await peerReadyController.waitForIdle()
+        peerReadyController.willSleep()
+        await peerReadyController.waitForIdle()
+        check(peerReadyKeyboard.releases == 1, "sleep releases pairing when peer is ready")
+
+        let peerOfflineKeyboard = CheckKeyboardController()
+        peerOfflineKeyboard.state = .connectedLocal
+        let peerOfflineController = OwnershipController(keyboard: peerOfflineKeyboard, sleepBehavior: .releaseWhenPeerReady)
+        peerOfflineController.isPeerReadyForSleep = { false }
+        peerOfflineController.start(monitorPresent: true, usbHubPresent: true)
+        await peerOfflineController.waitForIdle()
+        peerOfflineController.willSleep()
+        await peerOfflineController.waitForIdle()
+        check(peerOfflineKeyboard.releases == 0, "sleep keeps pairing when peer is not ready")
+    }
+
+    private static func checkPeerPresence() {
+        let a = PeerPresenceTracker.keyboardHash(for: "AA:BB:CC:DD:EE:FF")
+        let b = PeerPresenceTracker.keyboardHash(for: "aa-bb-cc-dd-ee-ff")
+        let c = PeerPresenceTracker.keyboardHash(for: "11:22:33:44:55:66")
+        check(a != nil && a == b && a != c, "keyboard hash normalizes bluetooth address")
+
+        var tracker = PeerPresenceTracker(localPeerID: "mac-a", stalenessInterval: 30)
+        tracker.setLocalKeyboardIdentifier("AA:BB:CC:DD:EE:FF")
+        guard let matching = a, let other = c else {
+            preconditionFailure("expected hashes")
+        }
+        check(!tracker.record(.init(peerID: "mac-a", keyboardHash: matching, ready: true), receivedAtUptime: 100), "ignores self message")
+        check(!tracker.record(.init(peerID: "mac-b", keyboardHash: other, ready: true), receivedAtUptime: 100), "ignores different keyboard")
+        check(tracker.record(.init(peerID: "mac-b", keyboardHash: matching, ready: true), receivedAtUptime: 100), "accepts matching peer")
+        check(tracker.isPeerReady(atUptime: 130), "peer ready at staleness boundary")
+        check(!tracker.isPeerReady(atUptime: 130.1), "peer stale past boundary")
+        check(tracker.record(.init(peerID: "mac-b", keyboardHash: matching, ready: false), receivedAtUptime: 140), "accepts not-ready update")
+        check(!tracker.isPeerReady(atUptime: 140), "peer not ready after false update")
+
+        var readiness = PeerLocalReadiness(keyboardIdentifier: "AA:BB:CC:DD:EE:FF", isSystemSleeping: false, areScreensSleeping: false, bluetoothPoweredOn: true)
+        check(readiness.isReady, "readiness true when awake, screens on, BT on")
+        readiness.areScreensSleeping = true
+        check(!readiness.isReady, "readiness false when screens sleeping")
+        readiness.areScreensSleeping = false
+        readiness.isSystemSleeping = true
+        check(!readiness.isReady, "readiness false when system sleeping")
+        readiness.isSystemSleeping = false
+        readiness.bluetoothPoweredOn = false
+        check(!readiness.isReady, "readiness false when BT off")
     }
 
     private static func check(_ condition: Bool, _ name: String) {

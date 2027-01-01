@@ -63,6 +63,36 @@ enum DesiredKeyboardState: String, Equatable, Sendable {
     case disconnected
 }
 
+enum SleepBehavior: String, Codable, CaseIterable, Identifiable, Equatable, Sendable {
+    case keepPaired
+    case releaseWhenPeerReady
+    case alwaysRelease
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .keepPaired:
+            return "Keep paired"
+        case .releaseWhenPeerReady:
+            return "When other Mac is awake"
+        case .alwaysRelease:
+            return "Always release"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .keepPaired:
+            return "Avoids having to power cycle the keyboard after this Mac wakes. No network access is used."
+        case .releaseWhenPeerReady:
+            return "Releases the keyboard on sleep only when another Mac using the same keyboard is awake on the local network."
+        case .alwaysRelease:
+            return "Always releases the keyboard on sleep so your other Mac can claim it. No network access is used."
+        }
+    }
+}
+
 struct KeyboardDescriptor: Codable, Equatable, Hashable, Identifiable, Sendable {
     let identifier: String
     let name: String
@@ -127,7 +157,7 @@ struct AppSettings: Codable, Equatable, Sendable {
     var selectedUSBHubs: [USBHubDescriptor]
     var monitorConnections: [MonitorConnection]
     var switchMainDisplay: Bool
-    var keepKeyboardPairedOnSleep: Bool
+    var sleepBehavior: SleepBehavior
     var launchAtLogin: Bool
     var monitorShortcut: MonitorShortcut?
 
@@ -137,7 +167,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         selectedUSBHubs: [USBHubDescriptor],
         monitorConnections: [MonitorConnection] = [],
         switchMainDisplay: Bool,
-        keepKeyboardPairedOnSleep: Bool = true,
+        sleepBehavior: SleepBehavior = .keepPaired,
         launchAtLogin: Bool,
         monitorShortcut: MonitorShortcut? = nil
     ) {
@@ -146,7 +176,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         self.selectedUSBHubs = selectedUSBHubs
         self.monitorConnections = monitorConnections
         self.switchMainDisplay = switchMainDisplay
-        self.keepKeyboardPairedOnSleep = keepKeyboardPairedOnSleep
+        self.sleepBehavior = sleepBehavior
         self.launchAtLogin = launchAtLogin
         self.monitorShortcut = monitorShortcut
     }
@@ -156,7 +186,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         selectedDisplay: nil,
         selectedUSBHubs: [],
         switchMainDisplay: true,
-        keepKeyboardPairedOnSleep: true,
+        sleepBehavior: .keepPaired,
         launchAtLogin: true
     )
 
@@ -220,6 +250,7 @@ struct AppSettings: Codable, Equatable, Sendable {
         case legacySelectedUSBHub = "selectedUSBHub"
         case legacyMonitorInputs = "monitorInputs"
         case switchMainDisplay
+        case sleepBehavior
         case keepKeyboardPairedOnSleep
         case launchAtLogin
         case monitorShortcut
@@ -238,13 +269,23 @@ struct AppSettings: Codable, Equatable, Sendable {
                 inputs: inputs?.displayIdentifier == selectedDisplay.identifier ? inputs : nil
             )]
         }
+        let decodedSleepBehavior = try? container.decodeIfPresent(SleepBehavior.self, forKey: .sleepBehavior)
+        let legacyKeepPaired = try container.decodeIfPresent(Bool.self, forKey: .keepKeyboardPairedOnSleep)
+        let sleepBehavior: SleepBehavior
+        if let decodedSleepBehavior {
+            sleepBehavior = decodedSleepBehavior
+        } else if let legacyKeepPaired {
+            sleepBehavior = legacyKeepPaired ? .keepPaired : .alwaysRelease
+        } else {
+            sleepBehavior = .keepPaired
+        }
         self.init(
             selectedKeyboard: try container.decodeIfPresent(KeyboardDescriptor.self, forKey: .selectedKeyboard),
             selectedDisplay: selectedDisplay,
             selectedUSBHubs: hubs ?? legacyHub.map { [$0] } ?? [],
             monitorConnections: connections ?? [],
             switchMainDisplay: try container.decodeIfPresent(Bool.self, forKey: .switchMainDisplay) ?? true,
-            keepKeyboardPairedOnSleep: try container.decodeIfPresent(Bool.self, forKey: .keepKeyboardPairedOnSleep) ?? true,
+            sleepBehavior: sleepBehavior,
             launchAtLogin: try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true,
             monitorShortcut: try? container.decodeIfPresent(MonitorShortcut.self, forKey: .monitorShortcut)
         )
@@ -259,7 +300,8 @@ struct AppSettings: Codable, Equatable, Sendable {
         try container.encodeIfPresent(selectedUSBHubs.first, forKey: .legacySelectedUSBHub)
         try container.encodeIfPresent(monitorInputs(for: selectedDisplay?.identifier), forKey: .legacyMonitorInputs)
         try container.encode(switchMainDisplay, forKey: .switchMainDisplay)
-        try container.encode(keepKeyboardPairedOnSleep, forKey: .keepKeyboardPairedOnSleep)
+        try container.encode(sleepBehavior, forKey: .sleepBehavior)
+        try container.encode(sleepBehavior != .alwaysRelease, forKey: .keepKeyboardPairedOnSleep)
         try container.encode(launchAtLogin, forKey: .launchAtLogin)
         try container.encodeIfPresent(monitorShortcut, forKey: .monitorShortcut)
     }

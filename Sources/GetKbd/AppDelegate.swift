@@ -10,6 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var monitorInputLearner = MonitorInputLearner(control: monitorInputControl)
     private var monitorSwitchWatchdog: Task<Void, Never>?
     private let bluetoothRecovery = BluetoothRecoveryMonitor()
+    private let peerPresence = PeerPresenceMonitor()
+    private var peerReadiness = PeerLocalReadiness()
 
     private var keyboardController: IOBluetoothKeyboardController!
     private var displayMonitor: DisplayMonitor!
@@ -28,8 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         displayMonitor.primarySyncEnabled = settings.switchMainDisplay
         ownershipController = OwnershipController(
             keyboard: keyboardController,
-            keepKeyboardPairedOnSleep: settings.keepKeyboardPairedOnSleep
+            sleepBehavior: settings.sleepBehavior
         )
+        ownershipController.isPeerReadyForSleep = { [weak self] in
+            self?.peerPresence.isPeerReady ?? false
+        }
 
         menuBarController = MenuBarController(
             ownership: ownershipController,
@@ -78,8 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         ownershipController.onChange = { [weak self] snapshot in
-            self?.settingsWindowController?.update(snapshot: snapshot)
-            self?.menuBarController.refresh()
+            guard let self else { return }
+            self.settingsWindowController?.update(snapshot: snapshot)
+            self.menuBarController.refresh()
+            self.syncPeerPresence(bluetoothAvailability: snapshot.bluetoothAvailability)
         }
         ownershipController.onKeyboardReconfigurationFailure = { [weak self] message in
             guard let self else { return }
@@ -128,12 +135,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 
         sleepMonitor.onWillSleep = { [weak self] in
-            self?.bluetoothRecovery.willSleep()
-            self?.displayMonitor.setPrimaryDisplaySleeping(true)
-            self?.ownershipController.willSleep()
+            guard let self else { return }
+            self.peerReadiness.isSystemSleeping = true
+            self.peerPresence.updateReadiness(self.peerReadiness)
+            self.bluetoothRecovery.willSleep()
+            self.displayMonitor.setPrimaryDisplaySleeping(true)
+            self.ownershipController.willSleep()
         }
         sleepMonitor.onDidWake = { [weak self] in
             guard let self else { return }
+            self.peerReadiness.isSystemSleeping = false
+            self.syncPeerPresence()
             // Before the wake-time claim, so a restart during sleep is handled first.
             self.bluetoothRecovery.didWake()
             self.displayMonitor.setPrimaryDisplaySleeping(true)
@@ -151,10 +163,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         sleepMonitor.onScreensDidSleep = { [weak self] in
-            self?.displayMonitor.setPrimaryScreensSleeping(true)
+            guard let self else { return }
+            self.peerReadiness.areScreensSleeping = true
+            self.peerPresence.updateReadiness(self.peerReadiness)
+            self.displayMonitor.setPrimaryScreensSleeping(true)
         }
         sleepMonitor.onScreensDidWake = { [weak self] in
             guard let self else { return }
+            self.peerReadiness.areScreensSleeping = false
+            self.syncPeerPresence()
             // Refresh while display changes are suspended, then reconcile after settling.
             self.displayMonitor.setPrimaryScreensSleeping(true)
             self.usbHubMonitor.refresh()
@@ -185,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitorConnectionChanged()
         menuBarController.refresh()
         learnMonitorInput()
+        syncPeerPresence()
 
         if settings.needsOnboarding {
             DispatchQueue.main.async { [weak self] in
@@ -195,6 +213,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         monitorShortcut.unregister()
+        peerPresence.stop()
         bluetoothRecovery.stop()
         sleepMonitor.stop()
         displayMonitor.stop()
@@ -315,7 +334,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             usbHubMonitor.configuredHubIdentifiers = settings.selectedUSBHubIdentifiers
         }
         displayMonitor.primarySyncEnabled = settings.switchMainDisplay
-        ownershipController.keepKeyboardPairedOnSleep = settings.keepKeyboardPairedOnSleep
+        ownershipController.sleepBehavior = settings.sleepBehavior
+        syncPeerPresence()
 
         displayMonitor.updatePrimaryHubSignal(
             configured: !settings.selectedUSBHubs.isEmpty,
@@ -335,5 +355,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             monitorConnectionChanged()
         }
         menuBarController.refresh()
+    }
+
+    private func syncPeerPresence(bluetoothAvailability: BluetoothAvailability? = nil) {
+        let settings = settingsStore.value
+        peerReadiness.keyboardIdentifier = settings.selectedKeyboard?.identifier
+        peerReadiness.bluetoothPoweredOn = (bluetoothAvailability ?? keyboardController.bluetoothAvailability) == .poweredOn
+
+        if settings.sleepBehavior == .releaseWhenPeerReady {
+            peerPresence.start(readiness: peerReadiness)
+            peerPresence.updateReadiness(peerReadiness)
+        } else {
+            peerPresence.stop()
+        }
     }
 }

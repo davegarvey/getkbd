@@ -123,7 +123,7 @@ final class OwnershipControllerTests: XCTestCase {
     func testSleepReleasesKeyboardWithoutChangingDisplay() async {
         let keyboard = FakeKeyboardController()
         keyboard.currentState = .connectedLocal
-        let controller = OwnershipController(keyboard: keyboard, keepKeyboardPairedOnSleep: false)
+        let controller = OwnershipController(keyboard: keyboard, sleepBehavior: .alwaysRelease)
 
         controller.start(monitorPresent: true, usbHubPresent: true)
         await controller.waitForIdle()
@@ -138,7 +138,7 @@ final class OwnershipControllerTests: XCTestCase {
     func testSleepKeepsPairingWhenEnabledAndHubPresent() async {
         let keyboard = FakeKeyboardController()
         keyboard.currentState = .connectedLocal
-        let controller = OwnershipController(keyboard: keyboard, keepKeyboardPairedOnSleep: true)
+        let controller = OwnershipController(keyboard: keyboard, sleepBehavior: .keepPaired)
 
         controller.start(monitorPresent: true, usbHubPresent: true)
         await controller.waitForIdle()
@@ -158,7 +158,7 @@ final class OwnershipControllerTests: XCTestCase {
 
     func testSleepReleasesWhenEnabledButHubAbsent() async {
         let keyboard = FakeKeyboardController()
-        let controller = OwnershipController(keyboard: keyboard, keepKeyboardPairedOnSleep: true)
+        let controller = OwnershipController(keyboard: keyboard, sleepBehavior: .keepPaired)
 
         controller.start(monitorPresent: false, usbHubPresent: false)
         controller.manualClaim()
@@ -170,6 +170,43 @@ final class OwnershipControllerTests: XCTestCase {
 
         XCTAssertEqual(keyboard.disconnectCallCount, 1)
         XCTAssertEqual(controller.snapshot.keyboardState, .disconnected)
+    }
+
+    func testSleepWhenPeerReadyReleasesOnlyWhenPeerIsReady() async {
+        let readyKeyboard = FakeKeyboardController()
+        readyKeyboard.currentState = .connectedLocal
+        let readyController = OwnershipController(keyboard: readyKeyboard, sleepBehavior: .releaseWhenPeerReady)
+        readyController.isPeerReadyForSleep = { true }
+        readyController.start(monitorPresent: true, usbHubPresent: true)
+        await readyController.waitForIdle()
+
+        readyController.willSleep()
+        await readyController.waitForIdle()
+        XCTAssertEqual(readyKeyboard.disconnectCallCount, 1)
+
+        let offlineKeyboard = FakeKeyboardController()
+        offlineKeyboard.currentState = .connectedLocal
+        let offlineController = OwnershipController(keyboard: offlineKeyboard, sleepBehavior: .releaseWhenPeerReady)
+        offlineController.isPeerReadyForSleep = { false }
+        offlineController.start(monitorPresent: true, usbHubPresent: true)
+        await offlineController.waitForIdle()
+
+        offlineController.willSleep()
+        await offlineController.waitForIdle()
+        XCTAssertEqual(offlineKeyboard.disconnectCallCount, 0)
+    }
+
+    func testSleepKeepPairedIgnoresReadyPeer() async {
+        let keyboard = FakeKeyboardController()
+        keyboard.currentState = .connectedLocal
+        let controller = OwnershipController(keyboard: keyboard, sleepBehavior: .keepPaired)
+        controller.isPeerReadyForSleep = { true }
+        controller.start(monitorPresent: true, usbHubPresent: true)
+        await controller.waitForIdle()
+
+        controller.willSleep()
+        await controller.waitForIdle()
+        XCTAssertEqual(keyboard.disconnectCallCount, 0)
     }
 
     func testSignalReversalDuringClaimIsReconciledAfterClaimCompletes() async {

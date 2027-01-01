@@ -36,7 +36,9 @@ final class OwnershipController {
     private var monitorPresent = false
     private var usbHubPresent = false
     private var isSleeping = false
-    var keepKeyboardPairedOnSleep: Bool
+    var sleepBehavior: SleepBehavior
+    /// Asked during `willSleep` when `sleepBehavior == .releaseWhenPeerReady`.
+    var isPeerReadyForSleep: () -> Bool = { false }
     private var manualTarget: DesiredKeyboardState?
     private var operationInProgress = false
     private var operationTarget: DesiredKeyboardState?
@@ -67,11 +69,11 @@ final class OwnershipController {
     init(
         keyboard: KeyboardControlling,
         claimRetryPolicy: AutomaticClaimRetryPolicy = .standard,
-        keepKeyboardPairedOnSleep: Bool = true
+        sleepBehavior: SleepBehavior = .keepPaired
     ) {
         self.keyboard = keyboard
         self.claimRetryPolicy = claimRetryPolicy
-        self.keepKeyboardPairedOnSleep = keepKeyboardPairedOnSleep
+        self.sleepBehavior = sleepBehavior
         snapshot = OwnershipSnapshot(
             keyboardState: keyboard.state,
             ownershipReason: .none,
@@ -189,8 +191,21 @@ final class OwnershipController {
         isSleeping = true
         manualTarget = nil
         cancelAutomaticAttempts()
-        if keepKeyboardPairedOnSleep && monitorPresent && usbHubPresent {
-            GetKbdLog.event("keyboard.sleep.keep_paired")
+        let shouldKeepPaired: Bool
+        if monitorPresent && usbHubPresent {
+            switch sleepBehavior {
+            case .keepPaired:
+                shouldKeepPaired = true
+            case .releaseWhenPeerReady:
+                shouldKeepPaired = !isPeerReadyForSleep()
+            case .alwaysRelease:
+                shouldKeepPaired = false
+            }
+        } else {
+            shouldKeepPaired = false
+        }
+        if shouldKeepPaired {
+            GetKbdLog.event("keyboard.sleep.keep_paired", sleepBehavior.rawValue)
             publish()
             return
         }

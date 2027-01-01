@@ -22,5 +22,11 @@
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>getkbd needs Bluetooth access to move the shared keyboard.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>getkbd uses the local network to check whether another Mac using the same keyboard is awake before releasing it on sleep.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_getkbd._tcp</string>
+	</array>
  </dict>
 </plist>
