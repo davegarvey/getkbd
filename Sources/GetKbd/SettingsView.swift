@@ -379,7 +379,7 @@ struct SettingsView: View {
                     LabeledContent("Switch Monitor to Other Mac") {
                         HStack(spacing: 8) {
                             if viewModel.isRecordingShortcut {
-                                Text("Press a key or key combination")
+                                Text("Press a shortcut…")
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Button("Cancel") { viewModel.cancelShortcutRecording() }
@@ -416,18 +416,16 @@ struct SettingsView: View {
                         Text("When the monitor switches to your other Mac, the menu bar and windows move to the built-in display.")
                     }
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Picker("On sleep", selection: Binding(
-                            get: { viewModel.settings.sleepBehavior },
-                            set: { viewModel.setSleepBehavior($0) }
-                        )) {
-                            ForEach(SleepBehavior.allCases) { behavior in
-                                Text(behavior.title).tag(behavior)
-                            }
+                    Picker(selection: Binding(
+                        get: { viewModel.settings.sleepBehavior },
+                        set: { viewModel.setSleepBehavior($0) }
+                    )) {
+                        ForEach(SleepBehavior.allCases) { behavior in
+                            Text(behavior.title).tag(behavior)
                         }
+                    } label: {
+                        Text("Keyboard on sleep")
                         Text(viewModel.settings.sleepBehavior.summary)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
                     }
 
                     Toggle(isOn: Binding(
@@ -480,7 +478,7 @@ private struct SetupSection: View {
             case .keyboard:
                 Text("Choose your keyboard")
                     .font(.headline)
-                Text("Pick the keyboard you share between your Macs. It must be paired with both.")
+                Text("Pick the keyboard you share between your Macs.")
                     .foregroundStyle(.secondary)
             case .monitor:
                 Text("Choose your monitor")
@@ -488,7 +486,7 @@ private struct SetupSection: View {
                 Text("Pick the monitor both Macs are connected to.")
                     .foregroundStyle(.secondary)
             case .monitorSwitching:
-                Text("Teach getkbd your monitor")
+                Text("Set up monitor switching")
                     .font(.headline)
                 Text("Switch your monitor to your other Mac, then switch it back.")
                     .foregroundStyle(.secondary)
