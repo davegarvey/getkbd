@@ -309,13 +309,13 @@ final class PeerPresenceMonitor {
         }
     }
 
-    static func encodeFrame(_ message: PeerPresenceMessage) -> Data? {
+    nonisolated static func encodeFrame(_ message: PeerPresenceMessage) -> Data? {
         guard var data = try? JSONEncoder().encode(message) else { return nil }
         data.append(0x0A)
         return data
     }
 
-    static func decodeFrames(from buffer: inout Data) -> [PeerPresenceMessage] {
+    nonisolated static func decodeFrames(from buffer: inout Data) -> [PeerPresenceMessage] {
         var messages: [PeerPresenceMessage] = []
         while let newline = buffer.firstIndex(of: 0x0A) {
             let line = buffer.subdata(in: buffer.startIndex..<newline)

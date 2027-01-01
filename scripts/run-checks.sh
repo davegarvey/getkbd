@@ -3,6 +3,7 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 OUTPUT="$ROOT/.build/debug/getkbd-checks"
+mkdir -p "$(dirname "$OUTPUT")"
 SDKROOT=$(xcrun --show-sdk-path)
 
 swiftc \
